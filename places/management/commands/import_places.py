@@ -40,6 +40,12 @@ class Command(BaseCommand):
         names_pl = dict(
             Place.objects.exclude(name_pl="").values_list("openbible_id", "name_pl")
         )
+        # linki do mapy M. Majewskiego (link_majewski_map) przechodzą przez ponowny import
+        majewski_ids = dict(
+            Place.objects.exclude(majewski_id="").values_list(
+                "openbible_id", "majewski_id"
+            )
+        )
         with transaction.atomic():
             Place.objects.all().delete()
             places = Place.objects.bulk_create(
@@ -57,6 +63,7 @@ class Command(BaseCommand):
                         wikidata=r.wikidata,
                         verse_count=len(r.ordinals),
                         url=r.url,
+                        majewski_id=majewski_ids.get(r.openbible_id, ""),
                     )
                     for r in rows
                 ],

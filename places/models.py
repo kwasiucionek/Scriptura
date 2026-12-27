@@ -36,6 +36,8 @@ class Place(TimeStampedModel):
     wikidata = models.CharField(max_length=24, blank=True)  # Q3876767
     verse_count = models.PositiveIntegerField(default=0)
     url = models.URLField(blank=True)  # strona miejsca w atlasie OpenBible
+    # id miejsca na „Mapie Ziemi Świętej” M. Majewskiego (link …/#m=<id>), link_majewski_map
+    majewski_id = models.CharField(max_length=60, blank=True)
 
     class Meta:
         ordering = ["name"]

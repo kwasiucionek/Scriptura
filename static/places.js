@@ -17,7 +17,18 @@
       <div>${esc(loc.name)}${loc.type ? ` · ${esc(loc.type)}` : ""} · pewność ${pct(loc.confidence)}${best ? "" : " · inny kandydat"}</div>
       ${p.description_pl ? `<div class="desc">${esc(p.description_pl)}</div>` : ""}
       ${refs ? `<div class="muted">${refs}${p.verse_count > (p.refs || []).length ? ` · łącznie ${verses(p.verse_count)}` : ""}</div>` : ""}
-      ${p.url ? `<div>${p.wiki_pl ? `<a href="${esc(p.wiki_pl)}" target="_blank" rel="noopener">Wikipedia</a> · ` : ""}<a href="${esc(p.url)}" target="_blank" rel="noopener">OpenBible</a>${p.wikidata ? ` · <a href="https://www.wikidata.org/wiki/${esc(p.wikidata)}" target="_blank" rel="noopener">Wikidata</a>` : ""}</div>` : ""}</div>`;
+      ${links(p)}</div>`;
+  }
+
+  // Wikipedia · OpenBible · Wikidata, a gdy miejsce jest na mapie M. Majewskiego — link do niego (za zgodą autora)
+  function links(p) {
+    const a = (href, text, title) => `<a href="${esc(href)}" target="_blank" rel="noopener"${title ? ` title="${esc(title)}"` : ""}>${text}</a>`;
+    const out = [];
+    if (p.wiki_pl) out.push(a(p.wiki_pl, "Wikipedia"));
+    if (p.url) out.push(a(p.url, "OpenBible"));
+    if (p.wikidata) out.push(a(`https://www.wikidata.org/wiki/${p.wikidata}`, "Wikidata"));
+    if (p.majewski) out.push(a(p.majewski, "Mapa Ziemi Świętej ↗", "Interaktywna Mapa Ziemi Świętej Marcina Majewskiego — to miejsce w epokach biblijnych"));
+    return out.length ? `<div class="pl-links">${out.join(" · ")}</div>` : "";
   }
 
   function render(el, places, opts = {}) {
@@ -100,5 +111,5 @@
       <div class="muted small pl-attr">Lokalizacje wg OpenBible.info Bible Geocoding Data (CC BY 4.0); pewność = udział głosów źródeł za tą identyfikacją. Punkty, nie granice — przebieg tras i zasięg królestw to interpretacje, których tu nie ma.</div></div>`;
   }
 
-  window.ScripturaPlaces = { render, list, block, wire, focusPlace };
+  window.ScripturaPlaces = { render, list, block, wire, focusPlace, links };
 })();

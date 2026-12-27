@@ -11,6 +11,7 @@ from django.http import HttpRequest, HttpResponse, JsonResponse
 from django.shortcuts import render
 
 from corpus.sigla import extract, format_ref, ordinal_range
+from places.importers.majewski import link as majewski_link
 from places.labels import type_label
 from places.models import Place, PlaceLocation
 from places.service import ATTRIBUTION, MAP_CACHE_KEY, places_for_ranges
@@ -41,6 +42,7 @@ def _all_places() -> list[dict]:
                 "verse_count": p.verse_count,
                 "url": p.url,
                 "wikidata": p.wikidata,
+                "majewski": majewski_link(p.majewski_id),
                 "locations": [
                     {
                         "name": loc.label,

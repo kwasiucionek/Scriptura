@@ -19,6 +19,7 @@ from django.db.models import Q
 
 from corpus.books import BOOKS
 from corpus.models import Verse
+from places.importers.majewski import link as majewski_link
 from places.labels import type_label
 from places.models import Place, PlaceLocation, PlaceRef
 
@@ -53,6 +54,7 @@ class PlaceOut:
     via: str = "verse"  # verse | name
     description_pl: str = ""  # krótki opis z Wikidata (CC0)
     wiki_pl: str = ""  # artykuł w polskiej Wikipedii
+    majewski: str = ""  # to miejsce na Mapie Ziemi Świętej M. Majewskiego (URL)
 
 
 def _fold(text: str) -> str:
@@ -161,6 +163,7 @@ def _pack(
                 via=via,
                 description_pl=p.description_pl,
                 wiki_pl=p.wiki_pl,
+                majewski=majewski_link(p.majewski_id),
             )
         )
     return out

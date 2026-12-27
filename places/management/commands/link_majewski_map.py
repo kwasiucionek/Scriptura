@@ -27,16 +27,20 @@ def candidates() -> list[majewski.Candidate]:
     ).values_list("place_id", "lat", "lon"):
         points.setdefault(pid, []).append((lat, lon))
     out = []
+    fold = majewski.fold
     for p in Place.objects.filter(id__in=points).only(
-        "id", "slug", "name", "name_pl", "aliases_pl"
+        "id", "slug", "name", "name_pl", "aliases_pl", "verse_count"
     ):
-        names = {p.name, p.name_pl, *(p.aliases_pl or [])}
+        primary = {fold(n) for n in (p.name, p.name_pl) if n and fold(n)}
+        names = primary | {fold(n) for n in p.aliases_pl or [] if n and fold(n)}
         out.append(
             majewski.Candidate(
                 pk=p.id,
                 slug=p.slug,
-                names={majewski.fold(n) for n in names if n and majewski.fold(n)},
+                names=names,
                 points=points[p.id],
+                primary=primary,
+                verse_count=p.verse_count,
             )
         )
     return out
@@ -59,10 +63,13 @@ class Command(BaseCommand):
         map_places = majewski.parse(data)
         pairs, missing = majewski.match(map_places, candidates(), max_km=o["max_km"])
 
-        names = dict(Place.objects.filter(id__in=pairs).values_list("id", "name_pl"))
+        labels = {p.id: p.label for p in Place.objects.filter(id__in=pairs)}
         by_map = {mp.id: mp for mp in map_places}
         for pk, map_id in sorted(pairs.items(), key=lambda kv: kv[1]):
-            self.stdout.write(f"  {map_id:28} -> {names.get(pk) or '?'} (#{pk})")
+            name = by_map[map_id].name
+            label = labels.get(pk, "?")
+            flag = "" if majewski.fold(name) == majewski.fold(label) else "  ≠ nazwa"
+            self.stdout.write(f"  {map_id:28} -> {label} (#{pk}){flag}")
         for mp in missing:
             self.stdout.write(self.style.WARNING(f"  bez pary: {mp.id} ({mp.name})"))
         linked_map = len(set(pairs.values()))

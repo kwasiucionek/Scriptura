@@ -6,9 +6,12 @@ m — miejscowość, g — góra, w — woda). Z danych bierzemy tylko id do lin
 mapy nie kopiujemy.
 
 Dopasowanie do Place: ta sama nazwa (n lub alt) po złożeniu (bez znaków diakrytycznych,
-myślniki jak spacje, bez „góra”) z name_pl, aliases_pl albo nazwą EN, i któryś kandydat
-lokalizacji w promieniu MAX_KM. Z kilku miejsc o tej nazwie wygrywa najbliższe; jedno
-Place dostaje co najwyżej jeden link. OVERRIDES — ręczne pary, gdy nazwy się różnią.
+myślniki jak spacje, bez „góra”) z name_pl, nazwą EN albo aliases_pl, i któryś kandydat
+lokalizacji w promieniu MAX_KM. Z kilku takich miejsc wygrywa: nazwa główna przed
+wariantem (Ariel ma wariant „Jerozolima”, ale linkujemy Jerozolimę), potem bliskie
+(do NEAR_KM) przed dalszymi, potem częściej wymieniane w Biblii. Bez wspólnej nazwy —
+podobna pisownia (Szunem/Sunem, Dotain/Dotan) i punkt do FUZZY_KM. Jedno Place dostaje
+co najwyżej jeden link. OVERRIDES — ręczne pary, gdy nazwy się różnią (Magdala/Magadan).
 """
 
 from __future__ import annotations
@@ -20,14 +23,25 @@ import unicodedata
 import urllib.request
 from collections.abc import Iterable
 from dataclasses import dataclass, field
+from difflib import SequenceMatcher
 
 MAP_URL = "https://majewskimarcin.pl/mapa-ziemi-swietej/"
 DATA_URL = MAP_URL + "dane.json"
 USER_AGENT = "Scriptura/0.1 (https://scriptura.cytr.us)"
 MAX_KM = 12.0
+NEAR_KM = 3.0
+FUZZY_KM = 2.0
+FUZZY_RATIO = 0.8
 
 # id na mapie Majewskiego -> slug Place (OpenBible), gdy nazwy się nie pokrywają
-OVERRIDES: dict[str, str] = {}
+OVERRIDES: dict[str, str] = {
+    "magdala": "magadan",  # Mt 15,39 (Majdal)
+    "tanak": "taanach",
+    "zif": "ziph-1",
+    "efraim": "ephraim-2",  # miasto (J 11,54), nie góra Efraima
+    "betania-za-jordanem": "bethany-2",  # J 1,28
+    "engaddi": "engedi",
+}
 
 _PREFIX_RE = re.compile(r"^(gora|gory|jezioro|morze|zrodla|zrodlo)\s+")
 _SPLIT_RE = re.compile(r"[,;/]| albo | lub ")
@@ -68,10 +82,11 @@ class Candidate:
 
     pk: int
     slug: str
-    names: set[str]  # złożone
-    points: list[
-        tuple[float, float]
-    ]  # (lat, lon) kandydatów lokalizacji, [0] = najlepszy
+    names: set[str]  # złożone: name_pl, nazwa EN i warianty
+    # (lat, lon) kandydatów lokalizacji, [0] = najlepszy
+    points: list[tuple[float, float]]
+    primary: set[str] = field(default_factory=set)  # złożone name_pl i nazwa EN
+    verse_count: int = 0
 
 
 def parse(data: dict) -> list[MapPlace]:
@@ -102,6 +117,10 @@ def _distance(mp: MapPlace, cand: Candidate) -> float:
     return min(km(mp.lat, mp.lon, lat, lon) for lat, lon in cand.points)
 
 
+def _similarity(a: set[str], b: set[str]) -> float:
+    return max((SequenceMatcher(None, x, y).ratio() for x in a for y in b), default=0.0)
+
+
 def match(
     map_places: Iterable[MapPlace],
     candidates: Iterable[Candidate],
@@ -117,21 +136,31 @@ def match(
             by_name.setdefault(n, []).append(c)
     by_slug = {c.slug: c for c in cands}
 
-    best: dict[int, tuple[float, str]] = {}  # pk -> (odległość, id mapy)
+    best: dict[int, tuple[tuple, str]] = {}  # pk -> (klucz rankingu, id mapy)
     missing: list[MapPlace] = []
     for mp in map_places:
+        main = fold(mp.name)
+        scored: list[tuple[tuple, int]] = []
         if mp.id in overrides and overrides[mp.id] in by_slug:
-            c = by_slug[overrides[mp.id]]
-            best[c.pk] = (-1.0, mp.id)  # ręczna para wygrywa
-            continue
-        found = {c.pk: c for n in mp.names for c in by_name.get(n, [])}
-        scored = sorted(
-            (d, c.pk) for c in found.values() if (d := _distance(mp, c)) <= max_km
-        )
+            scored = [((-1,), by_slug[overrides[mp.id]].pk)]  # ręczna para wygrywa
+        else:
+            found = {c.pk: c for n in mp.names for c in by_name.get(n, [])}
+            for c in found.values():
+                d = _distance(mp, c)
+                if d > max_km:
+                    continue
+                rank = 0 if main in c.primary else 1 if mp.names & c.primary else 2
+                scored.append(((rank, d > NEAR_KM, -c.verse_count, d), c.pk))
+        if not scored:  # podobna pisownia, punkt tuż obok
+            for c in cands:
+                if (d := _distance(mp, c)) > FUZZY_KM:
+                    continue
+                if (r := _similarity(mp.names, c.names)) >= FUZZY_RATIO:
+                    scored.append(((3, -r, -c.verse_count, d), c.pk))
         if not scored:
             missing.append(mp)
             continue
-        d, pk = scored[0]
-        if pk not in best or d < best[pk][0]:
-            best[pk] = (d, mp.id)
+        key, pk = min(scored)
+        if pk not in best or key < best[pk][0]:
+            best[pk] = (key, mp.id)
     return {pk: map_id for pk, (_, map_id) in best.items()}, missing

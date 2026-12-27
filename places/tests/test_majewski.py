@@ -59,6 +59,29 @@ def test_match_by_name_and_distance_nearest_wins():
     assert pairs[2] == "kursi"
 
 
+def test_match_prefers_main_name_then_fuzzy_spelling():
+    rows = majewski.parse(
+        {
+            "miejsca": [
+                {"id": "jerozolima", "n": "Jerozolima", "lat": 31.777, "lon": 35.234},
+                {"id": "szunem", "n": "Szunem", "lat": 32.606, "lon": 35.334},
+                {"id": "kursi", "n": "Kursi", "lat": 32.826, "lon": 35.650},
+            ]
+        }
+    )
+    C = majewski.Candidate
+    cands = [
+        # Ariel ma wariant „Jerozolima” i ten sam punkt — wygrywa nazwa główna
+        C(1, "ariel", {"ariel", "jerozolima"}, [(31.777, 35.234)], {"ariel"}, 3),
+        C(2, "jerusalem", {"jerusalem", "jerozolima"}, [(31.777, 35.234)], {"jerusalem", "jerozolima"}, 800),
+        C(3, "shunem", {"shunem", "szemun", "sunem"}, [(32.606, 35.334)], {"shunem", "szemun"}, 9),
+        C(4, "dalmanutha", {"dalmanutha"}, [(32.85, 35.62)], {"dalmanutha"}, 1),
+    ]  # fmt: skip
+    pairs, missing = majewski.match(rows, cands, overrides={})
+    assert pairs == {2: "jerozolima", 3: "szunem"}  # Szunem ~ Sunem, punkt ten sam
+    assert [m.id for m in missing] == ["kursi"]  # nic podobnego w pobliżu
+
+
 @pytest.fixture
 def betel():
     p = Place.objects.create(
